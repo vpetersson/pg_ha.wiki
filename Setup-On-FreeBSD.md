@@ -41,38 +41,39 @@ UCARP is the key to the automatic failover. It works similar to VRRP for Linux, 
 Contrary to CARP, UCARP isn't a virtual network interface, it's just a trigger mechanism (or heartbeat system if you prefer). This is both good and bad. The drawback with this is that you cannot bind on the shared IP when in backup or slave-mode. The benefit however, is that you can have actions taking place **before** the node takes over. We will use this and tie it into PGPool. 
 
 To install UCARP on FreeBSD, simply run:
+
 `
 cd /usr/ports/net/ucarp && make clean install
 `
 
 Once installed, we need to configure it UCARP on both nodes. Add the following to /etc/rc.conf:
-`
-ucarp_enable="YES"
-ucarp_if="vtnet1"
-ucarp_vhid="1"
-ucarp_pass="carppass"
-ucarp_preempt="YES"
-ucarp_facility="daemon"
-ucarp_src="192.168.10.10"
-ucarp_addr="192.168.10.1"
-ucarp_advbase="2"
-ucarp_advskew="0"
-ucarp_upscript="/usr/local/bin/ucarp_up.sh"
-ucarp_downscript="/usr/local/bin/ucarp_down.sh"
-`
+
+    ucarp_enable="YES"
+    ucarp_if="vtnet1"
+    ucarp_vhid="1"
+    ucarp_pass="carppass"
+    ucarp_preempt="YES"
+    ucarp_facility="daemon"
+    ucarp_src="192.168.10.10"
+    ucarp_addr="192.168.10.1"
+    ucarp_advbase="2"
+    ucarp_advskew="0"
+    ucarp_upscript="/usr/local/bin/ucarp_up.sh"
+    ucarp_downscript="/usr/local/bin/ucarp_down.sh"
+
 
 You can read more about the various variable in [this](http://viktorpetersson.com/2012/02/11/freebsd-failover-in-the-cloud-ucarp-to-the-rescue/) post, but as you can see, this is the configuration for box0 (since ucarp_src is set to 192.168.10.10). You need to install UCARP on both nodes, and then add the above to rc.conf with ucarp_src adjusted based on the node. Also, note that we have advskew set to 0 on both nodes to make sure there is no preferred master.
 
 As you can see above, we call on the scripts 'ucarp_upscript' and 'ucarp_downscript' when the UCARP interface goes up (master) and down (slave). These scripts (together with the script 'pg_ha.sh' that we will talk about later on) are what will orchestrate PostgreSQL and make it behave the way we want it to in the various scenarios.
 
 You need to the scripts on both nodes. The scripts are available on Github and you can install them with these commands: 
-`
-wget https://github.com/vpetersson/pg_ha/blob/master/bin/pg_ha.sh -O /usr/local/bin/pg_ha.sh
-wget https://github.com/vpetersson/pg_ha/blob/master/bin/ucarp_up.sh -O /usr/local/bin/ucarp_up.sh
-wget https://github.com/vpetersson/pg_ha/blob/master/bin/ucarp_down.sh -O /usr/local/bin/ucarp_down.sh
-chmod +x /usr/local/bin/ucarp*
-chmod +x /usr/local/bin/pg_ha.sh
-`
+
+    wget https://github.com/vpetersson/pg_ha/blob/master/bin/pg_ha.sh -O /usr/local/bin/pg_ha.sh
+    wget https://github.com/vpetersson/pg_ha/blob/master/bin/ucarp_up.sh -O /usr/local/bin/ucarp_up.sh
+    wget https://github.com/vpetersson/pg_ha/blob/master/bin/ucarp_down.sh -O /usr/local/bin/ucarp_down.sh
+    chmod +x /usr/local/bin/ucarp*
+    chmod +x /usr/local/bin/pg_ha.sh
+
 
 With all those components in place, you can now start UCARP. Since we don't have PostgreSQL installed yet, the actions __pg_ha.sh__ will trigger won't do anything. All it will do is to set up an IP alias on the master node (which will be the first node you start UCARP on). 
 
@@ -88,37 +89,34 @@ In the rest of the setup, we are going to assume that box0 is the master, so if 
 Let's move on to setting up PostgreSQL. This is where it starts to get messy. 
 
 First, let's install PosgreSQL and enable it in rc.conf:
-`
-cd /usr/ports/databases/postgresql91-server && make clean install
-echo -e "postgresql_enable=\"YES\"" >> /etc/rc.conf
-`
+
+    cd /usr/ports/databases/postgresql91-server && make clean install
+    echo -e "postgresql_enable=\"YES\"" >> /etc/rc.conf
+
 
 Now on box0 initiate an empty database:
-`
-/usr/local/etc/rc.d/postgresql initdb
-/usr/local/etc/rc.d/postgresql start
-`
+
+    /usr/local/etc/rc.d/postgresql initdb
+    /usr/local/etc/rc.d/postgresql start
+
 
 ## Setting up password-less authentication
 Next we will need to setup key-based authentication between the two servers using SSH and Rsync. We will also need 'sudo.' If you don't have Rsync installed already, install it with:
-`
-cd /usr/ports/net/rsync && make clean install
-cd /usr/ports/security/sudo && make clean install
-`
+
+    cd /usr/ports/net/rsync && make clean install
+    cd /usr/ports/security/sudo && make clean install
 
 With that installed, we now need to generate and install the keys. On both servers, run (we assume pgsql is the user PosgreSQL will run under):
-`
-sudo su - pgsql
-ssh-keygen
-cat ~/.ssh/id_rsa.pub
-`
+    
+    sudo su - pgsql
+    ssh-keygen
+    cat ~/.ssh/id_rsa.pub
 
 Now create a file called ~/.ssh/authorized_keys and populate it with the content from id_rsa.pub on the other node. We also need to ensure that it has the correct permission. On box0, run:
-`
-sudo su - pgsql
-chmod 600 ~/.ssh/authorized_keys
-ssh box1
-`
+
+    sudo su - pgsql
+    chmod 600 ~/.ssh/authorized_keys
+    ssh box1
 
 Do the same thing on box1 (but replace box1 with box0 of course). Once you have validated that you can SSH in from box0 to box1 and box1 to box0 without a password we can move on. If you can't get pass this step, there's no point in moving forward, as this is a critical component.
 
@@ -128,16 +126,14 @@ psql postgres pgsql
 `
 
 Once you have the session open, we'll set the password of 'pgsql' to 'foobar':
-`
-ALTER USER pgsql WITH password 'foobar';
-\d
-`
+
+    ALTER USER pgsql WITH password 'foobar';
+    \d
 
 Now we need to grant access to PostgreSQL to clients on the local network. Open up the file __/usr/local/pgsql/data/postgresql.conf__ and add the lines (yes, you need both 'all' **and** 'replication'):
-`
-host    replication     all     192.168.10.0/24         password
-host    all             all     192.168.10.0/24         password
-`
+
+    host    replication     all     192.168.10.0/24         password
+    host    all             all     192.168.10.0/24         password
 
 Once you've done that, you will need to restart PostgreSQL:
 `
@@ -152,31 +148,28 @@ psql -hbox0 -Upgsql
 Provide the password you specified above. If that works, let's move on.
 
 Next up we need to setup password-less authentication between the two PostgreSQL-servers. To do this, we need to store the password to the pgsql-user in a file called ~/.pgpass. On both box0 and box1, do the following:
-`
-sudo su - pgsql
-echo -e "box0:5432:*:pgsql:foobar\nbox1:5432:*:pgsql:foobar" > ~/.pgpass
-chmod 600 ~/.pgpass
-`
+
+    sudo su - pgsql
+    echo -e "box0:5432:*:pgsql:foobar\nbox1:5432:*:pgsql:foobar" > ~/.pgpass
+    chmod 600 ~/.pgpass
 
 On box1, and make sure you can access box0 without a password:
-`
-sudo su - pgsql
-psql -hbox0 -Upgsql
-`
 
+    sudo su - pgsql
+    psql -hbox0 -Upgsql
+    
 If you that worked, we can now move forward. If not, verify your settings. 
 
 ## Configuring PostgreSQL for streaming replication
 On box0, start by editing __/usr/local/pgsql/data/postgresql.conf__. Make sure you have the following settings:
-`
-listen_addresses = '192.168.10.10,127.0.0.1'
-synchronous_commit = off
-wal_level = hot_standby
-max_wal_senders = 1
-wal_keep_segments = 32
-hot_standby = on
-wal_buffers = 16MB
-`
+
+    listen_addresses = '192.168.10.10,127.0.0.1'
+    synchronous_commit = off
+    wal_level = hot_standby
+    max_wal_senders = 1
+    wal_keep_segments = 32
+    hot_standby = on
+    wal_buffers = 16MB
 
 Continue by adding the recovery.bak-file. Since both recovery.bak and pg_ha.sh includes a hard-coded name to the other node, you might need to adjust them.
 `
@@ -215,10 +208,10 @@ With all the changes made, we can now start testing if streaming replication act
 `
 
 Assuming that went well, it's now time to start box1:
-`
-sudo -u pgsql cp -f /usr/local/pgsql/data/recovery.bak  /usr/local/pgsql/data/recovery.conf
-/usr/local/etc/rc.d/postgresql start
-`
+
+    sudo -u pgsql cp -f /usr/local/pgsql/data/recovery.bak  /usr/local/pgsql/data/recovery.conf
+    /usr/local/etc/rc.d/postgresql start
+
 
 If everything went well, box0 should now stream to box1 and we have our Streaming Replication setup up and running. The quickest way to check this is to run the following on both boxes:
 
@@ -232,35 +225,31 @@ When you've gotten this far and everything works, you most certainly deserve a b
 I'd like to tell you that the worst is over, but that'd be a lie. Wrapping your head around PGPool is far from easy and the lack of good documentation doesn't make it any easier. Even after spending a significant amount of time perfecting this setup, I'm still not sure that I fully understand how PGPool really works. Hence, this should serve as a warning that I might be implementing it incorrectly. It should also be said that I will not be installing the web-based management tool pgpoolAdmin. 
 
 Let's start with the easy part -- installing PGPool-II:
-`
-cd /usr/ports/databases/pgpool-II/ && make clean install
-echo -e "pgpool_enable=\"YES\"" >> /etc/rc.conf
-`
+
+    cd /usr/ports/databases/pgpool-II/ && make clean install
+    echo -e "pgpool_enable=\"YES\"" >> /etc/rc.conf
 
 This of course, needs to be done on both box0 and box1.
 
 Next, on box0 (the master), open up a session to PostgreSQL and create a user and datase for pgpool:
-`
-CREATE USER pgpool WITH PASSWORD 'foobar';
-CREATE DATABASE pgpool OWNER pgpool;
-`
+
+    CREATE USER pgpool WITH PASSWORD 'foobar';
+    CREATE DATABASE pgpool OWNER pgpool;
 
 Now we need to populate the data:
-`
-cd /usr/local/share/pgpool-II
-psql pgpool pgpool < system_db.sql
-`
+
+    cd /usr/local/share/pgpool-II
+    psql pgpool pgpool < system_db.sql
 
 We also need to create a few config-files and folders for PGPool (this needs to be done on both box0 and box1):
-`
-mkdir -p /var/run/pgpool
-chown -R nobody:nobody /var/run/pgpool
-touch /usr/local/etc/pool_passwd
-chown nobody:nobody /usr/local/etc/pool_passwd
-touch /usr/local/etc/pcp.conf
-chown nobody:nobody /usr/local/etc/pcp.conf
-wget https://github.com/vpetersson/pg_ha/blob/master/conf/pgpool.conf -O /usr/local/etc/pgpool.conf
-`
+
+    mkdir -p /var/run/pgpool
+    chown -R nobody:nobody /var/run/pgpool
+    touch /usr/local/etc/pool_passwd
+    chown nobody:nobody /usr/local/etc/pool_passwd
+    touch /usr/local/etc/pcp.conf
+    chown nobody:nobody /usr/local/etc/pcp.conf
+    wget https://github.com/vpetersson/pg_ha/blob/master/conf/pgpool.conf -O /usr/local/etc/pgpool.conf
 
 Let's move on to configuring the PCP, which is PGPool's management interface. This is fairly straight forward. The config-file (pcp.conf) is simply a password-file with md5-hased passwords in the format "username:<MD5 hashed password>." First you need to hash your password. You can do that with the following command:
 
@@ -310,11 +299,10 @@ If you got the value 1 reported on both backends, that means you're up and runni
 Now let's see what happens if we bring down the slave. Stop PostgreSQL on box1 and then open a session to PGPool with PostgreSQL and run a few commands. You'll now notice in the logs on box0 that it detected box1 as down. Now re-run the command from above. You'll now see that "backend_status1" changed to 3 (assuming box1 was backend 1). That means that it is down.
 
 It is important to stress that PGPool won't bring the node back to status 1 even if you start PostgreSQL back up on box1. To avoid a split-brain situation, you need to explicitly tell PGPool to re-attach box1. 
-`
-pcp_attach_node 10 192.168.10.1 9898 pooladm foobar 1
-pcp_pool_status 10 192.168.10.1 9898 pooladm foobar | grep -A1 "backend_status"
-`
 
+    pcp_attach_node 10 192.168.10.1 9898 pooladm foobar 1
+    pcp_pool_status 10 192.168.10.1 9898 pooladm foobar | grep -A1 "backend_status"
+    
 Notice that the backend_status1 now is 1. I honestly do not know the difference between the statuses are. At first I **thought** they ment the following:
 
  * Status 1: Accept read/write queries
@@ -349,4 +337,4 @@ As a safety precaution, both __pg_ha.sh slave__ and __pg_ha.sh init-slave__ stor
 # Final words
 As you probably can tell, this isn't something I put together in an afternoon. I've worked on these scripts for some time to perfect the logic and handle all possible situations. It his however very likely that I've missed some situation or that something isn't configured to perfection. It is also worth mentioning that I haven't even mentioned anything about tuning PostgreSQL, but I consider that a separate discussion. 
 
-All of the scripts I've talked about in this article have been posted [here](https://github.com/vpetersson/pg_ha) such that they can easily be updated. 
+All of the scripts I've talked about in this article have been posted [here](https://github.com/vpetersson/pg_ha) such that they can easily be updated.
