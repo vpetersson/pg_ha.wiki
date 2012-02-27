@@ -316,10 +316,12 @@ pcp_pool_status 10 192.168.10.1 9898 pooladm foobar | grep -A1 "backend_status"
 `
 
 Notice that the backend_status1 now is 1. I honestly do not know the difference between the statuses are. At first I **thought** they ment the following:
-**Status 1**: Accept read/write queries
-**Status 2**: Accept read queries
-**Status 3**: Down.
-**But this does not seem to be the case**. Status 1 and 2 seems to both accept read and write queries. I'm am pretty sure however that Status 3 means down. 
+
+ * Status 1: Accept read/write queries
+ * Status 2: Accept read queries
+ * Status 3: Down.
+
+**But this does not seem to be the case**. Status 1 and 2 seems to both accept read and write queries. I'm am pretty sure however that Status 3 means down.
 
 This is an example of what I meant by poor documentation. I can't find anything on PGPool's website that explains the different statuses. Sure, I could read the source code, but it's pretty silly to have to resort to that.
 
