@@ -348,12 +348,3 @@ As a safety precaution, both __pg_ha.sh slave__ and __pg_ha.sh init-slave__ stor
 As you probably can tell, this isn't something I put together in an afternoon. I've worked on these scripts for some time to perfect the logic and handle all possible situations. It his however very likely that I've missed some situation or that something isn't configured to perfection. It is also worth mentioning that I haven't even mentioned anything about tuning PostgreSQL, but I consider that a separate discussion. 
 
 All of the scripts I've talked about in this article have been posted [here](https://github.com/vpetersson/pg_ha) such that they can easily be updated. 
-
-# FAQ
-**How do I recover from __timeline X of the primary does not match recovery target timeline Y__ on the slave?**
-There are plenty of [posts](http://archives.postgresql.org/pgsql-general/2011-06/msg00527.php) about this on the PostgreSQL mailing list, and the only way to recover from this is to resync the slave with the master. Luckily that's pretty easy now with our system up and running. All you need to do on the slave is to run:
-`
-pg_ha.sh init-slave
-`
-
-**Update**: We unfortunately had to disable the load-balancing (set 'load_balance_mode = false') on our production deployment of Django. Turns out the delay between the master and slave was significante enough to cause havoc with session keys.
