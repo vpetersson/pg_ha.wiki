@@ -1,0 +1,1 @@
+Checkout my [blog](http://blog.viktorpetersson.com) for more tech articles.
